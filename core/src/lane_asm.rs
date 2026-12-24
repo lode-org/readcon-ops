@@ -3,7 +3,8 @@
 //! Rust 1.83 does not stabilise the `avx512f` intrinsics or the target
 //! feature, so the arithmetic is inline assembly. Only `zmm0`–`zmm15` and
 //! `k1`–`k7` are used; those are caller-saved. The caller checks
-//! `avx512f` before entering.
+//! `avx512f` before entering. Each block ends with `vzeroupper`, because the
+//! caller's scalar code is legacy SSE and pays for dirty upper halves.
 
 use std::arch::asm;
 
@@ -79,6 +80,7 @@ pub unsafe fn prod(a: *const f64, b: *const f64, n: usize) -> State {
         "vmovupd [{comp}], zmm1",
         "vmovupd [{sigma}], zmm2",
         "kmovw [{bad}], k1",
+        "vzeroupper",
         ".purgem push8",
         ".purgem badclass",
         lane = in(reg) &K,
@@ -175,6 +177,7 @@ pub unsafe fn prod3(a: *const f64, b: *const f64, c: *const f64, n: usize) -> St
         "vmovupd [{comp}], zmm1",
         "vmovupd [{sigma}], zmm2",
         "kmovw [{bad}], k1",
+        "vzeroupper",
         ".purgem push8",
         ".purgem badclass",
         lane = in(reg) &K,
