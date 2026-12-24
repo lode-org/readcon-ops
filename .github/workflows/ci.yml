@@ -16,8 +16,43 @@ jobs:
   pytest:
     name: pytest
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: readcon-ops
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: readcon-ops
+      - name: Check out rgsafemath beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/rgsafemath/. rgsafemath/
+      - name: Check out linkcell beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: d-SEAMS/linkcell
+          ref: main
+          path: linkcell
+      - name: Overlay the linkcell snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/linkcell/. linkcell/
+      - name: Check out minimage beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lode-org/minimage
+          ref: main
+          path: minimage
+      - name: Overlay the minimage snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/minimage/. minimage/
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
@@ -74,6 +109,30 @@ jobs:
           repository: OmniPotentRPC/rgsafemath
           ref: develop
           path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/rgsafemath/. rgsafemath/
+      - name: Check out linkcell beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: d-SEAMS/linkcell
+          ref: main
+          path: linkcell
+      - name: Overlay the linkcell snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/linkcell/. linkcell/
+      - name: Check out minimage beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lode-org/minimage
+          ref: main
+          path: minimage
+      - name: Overlay the minimage snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/minimage/. minimage/
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
@@ -117,6 +176,30 @@ jobs:
           repository: OmniPotentRPC/rgsafemath
           ref: develop
           path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/rgsafemath/. rgsafemath/
+      - name: Check out linkcell beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: d-SEAMS/linkcell
+          ref: main
+          path: linkcell
+      - name: Overlay the linkcell snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/linkcell/. linkcell/
+      - name: Check out minimage beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lode-org/minimage
+          ref: main
+          path: minimage
+      - name: Overlay the minimage snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a readcon-ops/.ci/siblings/minimage/. minimage/
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"

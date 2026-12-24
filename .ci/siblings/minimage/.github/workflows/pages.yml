@@ -1,0 +1,66 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: minimage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: minimage
+      - name: Check out rgsafemath beside minimage
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a minimage/.ci/siblings/rgsafemath/. rgsafemath/
+      - name: Assemble site
+        run: |
+          test -f website/index.html
+          test -f website/robots.txt
+          test -f website/llms.txt
+          python3 scripts/build_llms.py
+          mkdir -p _site
+          cp website/*.html _site/
+          cp website/robots.txt \
+             website/llms.txt \
+             website/llms-full.txt \
+             website/sitemap.xml \
+             _site/
+          cp -a website/css _site/css
+          mkdir -p _site/assets
+          cp assets/branding/minimage-icon.svg \
+             assets/branding/minimage-logo-light.svg \
+             _site/assets/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,65 @@
+[package]
+name = "linkcell"
+version = "0.4.2"
+edition = "2021"
+rust-version = "1.91.1"
+description = "Periodic linked-cell cutoff pairs and k-nearest neighbour search"
+license = "MIT"
+repository = "https://github.com/d-SEAMS/linkcell"
+homepage = "https://linkcell.dseams.info/"
+documentation = "https://docs.rs/linkcell"
+keywords = ["molecular-dynamics", "neighbours", "periodic", "cell-list"]
+categories = ["science", "algorithms"]
+readme = "README.md"
+
+[workspace]
+members = ["python"]
+resolver = "2"
+
+[lib]
+name = "linkcell"
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[features]
+default = ["capi", "parallel", "rgsafemath"]
+# Batch distance and wrap kernels call rgsafemath-core.
+rgsafemath = ["dep:rgsafemath-core"]
+capi = []
+parallel = ["dep:rayon"]
+# Autotuner hooks (`lc_tune_set`, `lc_tune_pairs`) for scripts/tune-pairs.py.
+tune = ["capi"]
+# Benchmark counters (`SimdTiming`). Off by default.
+timing = []
+# Serial Scotch (`SCOTCH_graphPart`). Off by default. Not vendored.
+scotch = []
+# PT-Scotch (`SCOTCH_dgraphPart`). Off by default. Not vendored.
+# The caller must already have initialized MPI. The panel uses the
+# standalone driver under `mpirun` instead of this feature.
+ptscotch = []
+
+[dependencies]
+minimage = { version = "0.2", default-features = false }
+rgsafemath-core = { path = "../rgsafemath/crates/rgsafemath-core", version = "0.10.1", optional = true }
+rayon = { version = "1.10", optional = true }
+
+[build-dependencies]
+cc = "1.2"
+
+[[test]]
+name = "abi"
+required-features = ["capi"]
+
+[[test]]
+name = "one_thread"
+required-features = ["capi"]
+
+[[example]]
+name = "simd_bench"
+required-features = ["timing"]
+
+[[example]]
+name = "partition_panel"
+
+[profile.release]
+lto = true
+codegen-units = 1

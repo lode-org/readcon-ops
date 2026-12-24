@@ -1,0 +1,128 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linkcell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: linkcell
+      - name: Check out rgsafemath beside linkcell
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a linkcell/.ci/siblings/rgsafemath/. rgsafemath/
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Branding for the theme
+        run: mkdir -p docs/assets && cp -a assets/branding docs/assets/branding
+      - name: Site
+        run: |
+          python -m pip install "mkdocs==1.6.1" "mkdocs-material==9.5.49"
+          mkdocs build --site-dir _site
+      # rustdoc's help and settings pages link api/index.html, which a
+      # single-crate build does not write.
+      - name: Rust API reference
+        env:
+          RUSTDOCFLAGS: --extend-css assets/rustdoc/dseams-rustdoc.css --html-before-content assets/rustdoc/dseams-rustdoc-before.html --html-in-header assets/rustdoc/dseams-rustdoc-head.html
+        run: |
+          cargo doc --no-deps --locked --lib
+          cp -a target/doc _site/api
+          cp assets/rustdoc-index.html _site/api/index.html
+      - name: Add and validate SEO metadata
+        run: |
+          python3 scripts/seo.py _site
+          python3 scripts/seo.py --check _site
+      - name: llms.txt
+        run: |
+          python3 scripts/check-llms-txt.py
+          cp llms.txt _site/llms.txt
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: _site
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The published site, as readers get it: every page of the deployed
+  # artifact is a lychee input at its live address, so relative links
+  # resolve against the page they are on. A live 404 fails the run.
+  live-links:
+    needs: deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linkcell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: linkcell
+      - name: Check out rgsafemath beside linkcell
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
+      - name: Overlay the rgsafemath snapshot this checkout was built against
+        shell: bash
+        working-directory: .
+        run: cp -a linkcell/.ci/siblings/rgsafemath/. rgsafemath/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          path: artifact
+      - name: Page list
+        run: |
+          mkdir site && tar -xf artifact/artifact.tar -C site
+          (cd site && find . -name '*.html' -not -name 404.html \
+            | sed 's#^\./#https://linkcell.dseams.info/#') > pages.txt
+          wc -l pages.txt
+      - name: Lychee
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          fail: true
+          args: >-
+            --no-progress
+            --max-retries 3
+            --retry-wait-time 5
+            --timeout 30
+            --max-concurrency 8
+            --accept 200,202,206,429
+            --remap "https://github.com/d-SEAMS/linkcell/(blob|tree)/main file://${{ github.workspace }}"
+            --exclude '^https://doi\.org/'
+            --files-from pages.txt
+          token: ${{ secrets.GITHUB_TOKEN }}

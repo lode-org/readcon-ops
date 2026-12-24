@@ -67,7 +67,9 @@ pub fn centroid(r: &[Row], w: &[f64], mode: Sum) -> Row {
         }
         #[cfg(feature = "exact")]
         Sum::Exact => {
-            if r.len() == w.len() && !r.is_empty() {
+            if r.len() == w.len() && r.len() >= 16 {
+                rgsafemath_core::s2frame::repro_weighted_rows(r, w)
+            } else if r.len() == w.len() && !r.is_empty() {
                 frameops::frame_exact_centroid(r, w)
             } else {
                 let c = |d: usize| exact::dot_prod(r.len(), |i| (w[i], r[i][d]));
@@ -86,8 +88,8 @@ pub fn rmsd(a: &[Row], b: &[Row], mode: Sum) -> f64 {
     let d = |i: usize, k: usize| a[i][k] - b[i][k];
     let s = match mode {
         Sum::Float => {
-            if a.len() == b.len() && n >= 48 {
-                frameops::frame_sqdist(a, b)
+            if a.len() == b.len() && n >= 16 {
+                return rgsafemath_core::s4geom::rmsd3(a, b);
             } else {
                 lanes_sum(n, |i| {
                     let (x, y, z) = (d(i, 0), d(i, 1), d(i, 2));
@@ -147,7 +149,9 @@ pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
     let same = m.len() == v.len() && !m.is_empty();
     match mode {
         Sum::Float => {
-            if same && m.len() >= 48 {
+            if same && m.len() >= 256 {
+                rgsafemath_core::s1frame::kinetic2(m, v)
+            } else if same && m.len() >= 48 {
                 frameops::frame_kinetic(m, v)
             } else {
                 lanes_sum(m.len(), |i| {
@@ -169,12 +173,21 @@ pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
     }
 }
 
+#[inline(never)]
+fn mean_long(x: &[f64]) -> f64 {
+    if x.len() >= 768 {
+        rgsafemath_core::eft::sum2(x)
+    } else {
+        frameops::frame_sum(x)
+    }
+}
+
 /// Mean of `x` (for example a band average); NaN for an empty slice.
 pub fn mean(x: &[f64], mode: Sum) -> f64 {
     let s = match mode {
         Sum::Float => {
             if x.len() >= 192 {
-                frameops::frame_sum(x)
+                mean_long(x)
             } else {
                 lanes_sum(x.len(), |i| x[i])
             }
@@ -311,20 +324,26 @@ pub fn kabsch_batch(reference: &[Row], frames: &[&[Row]], w: &[f64], mode: Sum) 
 /// image. This is the minimum image for orthorhombic cells; for a skewed
 /// cell with all three axes periodic `readcon_ops` keeps using minimage.
 pub fn min_image(dr: &[Row], cell: &[[f64; 3]; 3], pbc: [bool; 3]) -> Option<Vec<Row>> {
+    if pbc == [true, true, true] {
+        if let Ok(c) = minimage::Cell::from_ase(*cell) {
+            let mut out = vec![[0.0; 3]; dr.len()];
+            if minimage::wrap_many(&c, dr, &mut out).is_ok() {
+                return Some(out);
+            }
+        }
+    } else if pbc == [false, false, false] {
+        return Some(dr.to_vec());
+    } else if let Ok(c) = minimage::PartialCell::from_ase(*cell, pbc) {
+        return Some(
+            dr.iter()
+                .map(|p| c.displacement_euclidean([0.0; 3], *p))
+                .collect(),
+        );
+    }
     let l = Matrix3::from_row_slice(&cell.concat());
     let inv = l.try_inverse()?;
-    if dr.len() >= 8 {
-        let invm = [
-            [inv[(0, 0)], inv[(0, 1)], inv[(0, 2)]],
-            [inv[(1, 0)], inv[(1, 1)], inv[(1, 2)]],
-            [inv[(2, 0)], inv[(2, 1)], inv[(2, 2)]],
-        ];
-        let mut out = vec![[0.0; 3]; dr.len()];
-        frameops::frame_min_image(dr, cell, &invm, pbc, &mut out);
-        return Some(out);
-    }
     Some(
-        dr.par_iter()
+        dr.iter()
             .map(|p| {
                 let mut f = [0.0; 3];
                 for (k, fk) in f.iter_mut().enumerate() {
@@ -347,18 +366,15 @@ pub fn min_image(dr: &[Row], cell: &[[f64; 3]; 3], pbc: [bool; 3]) -> Option<Vec
 pub fn pair_distances(r: &[Row]) -> Vec<f64> {
     let n = r.len();
     let mut out = vec![0.0; n * n];
-    if n >= 8 {
-        frameops::frame_pair_distances(r, &mut out);
+    if n > 0 && linkcell::open_pair_distances(r, &mut out).is_ok() {
         return out;
     }
-    out.par_chunks_mut(n.max(1))
-        .enumerate()
-        .for_each(|(i, row)| {
-            for j in 0..n {
-                let (x, y, z) = (r[i][0] - r[j][0], r[i][1] - r[j][1], r[i][2] - r[j][2]);
-                row[j] = (x * x + y * y + z * z).sqrt();
-            }
-        });
+    for (i, row) in out.chunks_mut(n.max(1)).enumerate() {
+        for j in 0..n {
+            let (x, y, z) = (r[i][0] - r[j][0], r[i][1] - r[j][1], r[i][2] - r[j][2]);
+            row[j] = (x * x + y * y + z * z).sqrt();
+        }
+    }
     out
 }
 
