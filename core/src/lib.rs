@@ -193,12 +193,11 @@ fn kinetic_long(m: &[f64], v: &[Row]) -> f64 {
 }
 
 /// Mean of `x` (for example a band average); NaN for an empty slice.
+///
+/// `Sum::Float` is the compensated `frameops::frame_mean` at every length.
 #[inline]
 pub fn mean(x: &[f64], mode: Sum) -> f64 {
     match mode {
-        Sum::Float if x.len() < 120 => {
-            rgsafemath_core::shortframe::short_sum(x) / (x.len() as i64) as f64
-        }
         Sum::Float => frameops::frame_mean(x),
         #[cfg(feature = "exact")]
         Sum::Exact => frameops::frame_exact_sum(x) / (x.len() as i64) as f64,
@@ -496,17 +495,29 @@ mod tests {
     }
 
     #[test]
-    fn short_mean_keeps_the_four_lane_sum() {
-        let flat = cloud(64, 9).concat();
-        for n in 0..120 {
-            let x = &flat[..n];
-            let want = lanes_sum(n, |i| x[i]) / n as f64;
-            let got = mean(x, Sum::Float);
-            assert!(
-                got.to_bits() == want.to_bits() || (n == 0 && got.is_nan()),
-                "n={n}: {got:e} {want:e}"
-            );
+    fn short_mean_keeps_a_cancelled_term() {
+        for n in 3..120 {
+            let mut x = vec![0.0; n];
+            x[0] = 1e16;
+            x[1] = 1.0;
+            x[2] = -1e16;
+            let got = mean(&x, Sum::Float);
+            assert_eq!(got, 1.0 / n as f64, "n={n}: {got:e}");
+            x[0] = 1e16;
+            x[1] = -1e16;
+            x[2] = 1.0;
+            let got = mean(&x, Sum::Float);
+            assert_eq!(got, 1.0 / n as f64, "n={n}: {got:e}");
+            if n >= 8 {
+                x[0] = 1e16;
+                x[1] = 1.0;
+                x[2] = 0.0;
+                x[4] = -1e16;
+                let got = mean(&x, Sum::Float);
+                assert_eq!(got, 1.0 / n as f64, "n={n}: {got:e}");
+            }
         }
+        assert!(mean(&[], Sum::Float).is_nan());
     }
 
     #[test]
