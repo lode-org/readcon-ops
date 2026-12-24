@@ -116,21 +116,8 @@ pub fn rmsd(a: &[Row], b: &[Row], mode: Sum) -> f64 {
 pub fn covariance(a: &[Row], b: &[Row], w: &[f64], mode: Sum) -> Matrix3<f64> {
     let mut h = Matrix3::zeros();
     let same = a.len() == b.len() && a.len() == w.len() && !a.is_empty();
-    if same {
-        let hh = match mode {
-            Sum::Float if a.len() >= 16 => Some(frameops::frame_covariance(a, b, w)),
-            Sum::Float => None,
-            #[cfg(feature = "exact")]
-            Sum::Exact => Some(frameops::frame_exact_covariance(a, b, w)),
-        };
-        if let Some(hh) = hh {
-            for j in 0..3 {
-                for k in 0..3 {
-                    h[(j, k)] = hh[j][k];
-                }
-            }
-            return h;
-        }
+    if same && (mode != Sum::Float || a.len() >= 16) {
+        return covariance_long(a, b, w, mode);
     }
     for j in 0..3 {
         for k in 0..3 {
@@ -144,15 +131,29 @@ pub fn covariance(a: &[Row], b: &[Row], w: &[f64], mode: Sum) -> Matrix3<f64> {
     h
 }
 
+#[inline(never)]
+fn covariance_long(a: &[Row], b: &[Row], w: &[f64], mode: Sum) -> Matrix3<f64> {
+    let mut h = Matrix3::zeros();
+    let hh = match mode {
+        Sum::Float => frameops::frame_covariance(a, b, w),
+        #[cfg(feature = "exact")]
+        Sum::Exact => frameops::frame_exact_covariance(a, b, w),
+    };
+    for j in 0..3 {
+        for k in 0..3 {
+            h[(j, k)] = hh[j][k];
+        }
+    }
+    h
+}
+
 /// Kinetic energy `sum_i 0.5 m_i |v_i|^2`.
 pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
     let same = m.len() == v.len() && !m.is_empty();
     match mode {
         Sum::Float => {
-            if same && m.len() >= 256 {
-                rgsafemath_core::s1frame::kinetic2(m, v)
-            } else if same && m.len() >= 48 {
-                frameops::frame_kinetic(m, v)
+            if same && m.len() >= 48 {
+                kinetic_long(m, v)
             } else {
                 lanes_sum(m.len(), |i| {
                     0.5 * m[i] * (v[i][0] * v[i][0] + v[i][1] * v[i][1] + v[i][2] * v[i][2])
@@ -170,6 +171,15 @@ pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
                 })
             }
         }
+    }
+}
+
+#[inline(never)]
+fn kinetic_long(m: &[f64], v: &[Row]) -> f64 {
+    if m.len() >= 256 {
+        rgsafemath_core::s1frame::kinetic2(m, v)
+    } else {
+        frameops::frame_kinetic(m, v)
     }
 }
 

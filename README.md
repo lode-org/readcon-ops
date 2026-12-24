@@ -1,5 +1,7 @@
 # readcon-ops
 
+The compiled kernels depend on sibling checkouts of rgsafemath, linkcell and minimage beside this repository. Those sibling changes are not on the remotes yet, so the siblings must land before a lone checkout of this repository can resolve them. CI fetches those sibling repositories beside readcon-ops.
+
 Comparisons and rigid alignment of coordinate frames.
 
 This is the third package in the readcon ecosystem:
