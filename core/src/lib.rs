@@ -19,6 +19,7 @@ mod py;
 
 use nalgebra::Matrix3;
 use rayon::prelude::*;
+use rgsafemath_core::frameops;
 
 pub type Row = [f64; 3];
 
@@ -57,13 +58,21 @@ fn lanes_sum(n: usize, f: impl Fn(usize) -> f64) -> f64 {
 pub fn centroid(r: &[Row], w: &[f64], mode: Sum) -> Row {
     match mode {
         Sum::Float => {
-            let c = |d: usize| lanes_sum(r.len(), |i| w[i] * r[i][d]);
-            [c(0), c(1), c(2)]
+            if r.len() == w.len() && r.len() >= 16 {
+                frameops::frame_centroid(r, w)
+            } else {
+                let c = |d: usize| lanes_sum(r.len(), |i| w[i] * r[i][d]);
+                [c(0), c(1), c(2)]
+            }
         }
         #[cfg(feature = "exact")]
         Sum::Exact => {
-            let c = |d: usize| exact::dot_prod(r.len(), |i| (w[i], r[i][d]));
-            [c(0), c(1), c(2)]
+            if r.len() == w.len() && !r.is_empty() {
+                frameops::frame_exact_centroid(r, w)
+            } else {
+                let c = |d: usize| exact::dot_prod(r.len(), |i| (w[i], r[i][d]));
+                [c(0), c(1), c(2)]
+            }
         }
     }
 }
@@ -76,15 +85,27 @@ pub fn rmsd(a: &[Row], b: &[Row], mode: Sum) -> f64 {
     }
     let d = |i: usize, k: usize| a[i][k] - b[i][k];
     let s = match mode {
-        Sum::Float => lanes_sum(n, |i| {
-            let (x, y, z) = (d(i, 0), d(i, 1), d(i, 2));
-            x * x + y * y + z * z
-        }),
+        Sum::Float => {
+            if a.len() == b.len() && n >= 48 {
+                frameops::frame_sqdist(a, b)
+            } else {
+                lanes_sum(n, |i| {
+                    let (x, y, z) = (d(i, 0), d(i, 1), d(i, 2));
+                    x * x + y * y + z * z
+                })
+            }
+        }
         #[cfg(feature = "exact")]
-        Sum::Exact => exact::dot_prod(n * 3, |t| {
-            let d = a[t / 3][t % 3] - b[t / 3][t % 3];
-            (d, d)
-        }),
+        Sum::Exact => {
+            if a.len() == b.len() {
+                frameops::frame_exact_sqdist(a, b)
+            } else {
+                exact::dot_prod(n * 3, |t| {
+                    let d = a[t / 3][t % 3] - b[t / 3][t % 3];
+                    (d, d)
+                })
+            }
+        }
     };
     (s / n as f64).sqrt()
 }
@@ -92,6 +113,23 @@ pub fn rmsd(a: &[Row], b: &[Row], mode: Sum) -> f64 {
 /// Weighted covariance `H[j][k] = sum_i w_i a_i[j] b_i[k]`.
 pub fn covariance(a: &[Row], b: &[Row], w: &[f64], mode: Sum) -> Matrix3<f64> {
     let mut h = Matrix3::zeros();
+    let same = a.len() == b.len() && a.len() == w.len() && !a.is_empty();
+    if same {
+        let hh = match mode {
+            Sum::Float if a.len() >= 16 => Some(frameops::frame_covariance(a, b, w)),
+            Sum::Float => None,
+            #[cfg(feature = "exact")]
+            Sum::Exact => Some(frameops::frame_exact_covariance(a, b, w)),
+        };
+        if let Some(hh) = hh {
+            for j in 0..3 {
+                for k in 0..3 {
+                    h[(j, k)] = hh[j][k];
+                }
+            }
+            return h;
+        }
+    }
     for j in 0..3 {
         for k in 0..3 {
             h[(j, k)] = match mode {
@@ -106,24 +144,43 @@ pub fn covariance(a: &[Row], b: &[Row], w: &[f64], mode: Sum) -> Matrix3<f64> {
 
 /// Kinetic energy `sum_i 0.5 m_i |v_i|^2`.
 pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
+    let same = m.len() == v.len() && !m.is_empty();
     match mode {
-        Sum::Float => lanes_sum(m.len(), |i| {
-            0.5 * m[i] * (v[i][0] * v[i][0] + v[i][1] * v[i][1] + v[i][2] * v[i][2])
-        }),
+        Sum::Float => {
+            if same && m.len() >= 48 {
+                frameops::frame_kinetic(m, v)
+            } else {
+                lanes_sum(m.len(), |i| {
+                    0.5 * m[i] * (v[i][0] * v[i][0] + v[i][1] * v[i][1] + v[i][2] * v[i][2])
+                })
+            }
+        }
         #[cfg(feature = "exact")]
-        Sum::Exact => exact::dot_prod3(m.len() * 3, |t| {
-            let (i, k) = (t / 3, t % 3);
-            (0.5 * m[i], v[i][k], v[i][k])
-        }),
+        Sum::Exact => {
+            if same && m.len() >= 16 {
+                frameops::frame_exact_kinetic(m, v)
+            } else {
+                exact::dot_prod3(m.len() * 3, |t| {
+                    let (i, k) = (t / 3, t % 3);
+                    (0.5 * m[i], v[i][k], v[i][k])
+                })
+            }
+        }
     }
 }
 
 /// Mean of `x` (for example a band average); NaN for an empty slice.
 pub fn mean(x: &[f64], mode: Sum) -> f64 {
     let s = match mode {
-        Sum::Float => lanes_sum(x.len(), |i| x[i]),
+        Sum::Float => {
+            if x.len() >= 192 {
+                frameops::frame_sum(x)
+            } else {
+                lanes_sum(x.len(), |i| x[i])
+            }
+        }
         #[cfg(feature = "exact")]
-        Sum::Exact => exact::sum(x),
+        Sum::Exact => frameops::frame_exact_sum(x),
     };
     s / x.len() as f64
 }
@@ -164,6 +221,38 @@ pub fn kabsch(reference: &[Row], mobile: &[Row], w: &[f64], mode: Sum) -> Aligne
     };
     if reference.len() < 2 {
         return translate_only();
+    }
+    if reference.len() == mobile.len() && reference.len() == w.len() && reference.len() >= 32 {
+        let n = reference.len();
+        let hh = match mode {
+            Sum::Float => frameops::frame_centered_covariance(reference, mobile, w, cr, cm),
+            #[cfg(feature = "exact")]
+            Sum::Exact => {
+                let h = covariance(&rr, &mm, w, mode);
+                [
+                    [h[(0, 0)], h[(0, 1)], h[(0, 2)]],
+                    [h[(1, 0)], h[(1, 1)], h[(1, 2)]],
+                    [h[(2, 0)], h[(2, 1)], h[(2, 2)]],
+                ]
+            }
+        };
+        let s = frameops::frame_singular_values(&hh);
+        if s[0] <= RANK0_TOL || s[1] <= AXIS_RANK_TOL * s[0] {
+            return Aligned {
+                rotation: None,
+                ..translate_only()
+            };
+        }
+        let al = frameops::frame_kabsch_rotation(&hh);
+        let rot = al.rotation;
+        let mut moved = vec![[0.0; 3]; n];
+        frameops::frame_rotate(mobile, &rot, cm, cr, &mut moved);
+        let r = rmsd(&moved, reference, mode);
+        return Aligned {
+            rotation: Some(rot),
+            moved,
+            rmsd: r,
+        };
     }
     let h = covariance(&rr, &mm, w, mode);
     let svd = h.svd(true, true);
@@ -224,6 +313,16 @@ pub fn kabsch_batch(reference: &[Row], frames: &[&[Row]], w: &[f64], mode: Sum) 
 pub fn min_image(dr: &[Row], cell: &[[f64; 3]; 3], pbc: [bool; 3]) -> Option<Vec<Row>> {
     let l = Matrix3::from_row_slice(&cell.concat());
     let inv = l.try_inverse()?;
+    if dr.len() >= 8 {
+        let invm = [
+            [inv[(0, 0)], inv[(0, 1)], inv[(0, 2)]],
+            [inv[(1, 0)], inv[(1, 1)], inv[(1, 2)]],
+            [inv[(2, 0)], inv[(2, 1)], inv[(2, 2)]],
+        ];
+        let mut out = vec![[0.0; 3]; dr.len()];
+        frameops::frame_min_image(dr, cell, &invm, pbc, &mut out);
+        return Some(out);
+    }
     Some(
         dr.par_iter()
             .map(|p| {
@@ -248,6 +347,10 @@ pub fn min_image(dr: &[Row], cell: &[[f64; 3]; 3], pbc: [bool; 3]) -> Option<Vec
 pub fn pair_distances(r: &[Row]) -> Vec<f64> {
     let n = r.len();
     let mut out = vec![0.0; n * n];
+    if n >= 8 {
+        frameops::frame_pair_distances(r, &mut out);
+        return out;
+    }
     out.par_chunks_mut(n.max(1))
         .enumerate()
         .for_each(|(i, row)| {
@@ -324,6 +427,38 @@ mod tests {
             (s >> 11) as f64 / (1u64 << 53) as f64 * 10.0 - 5.0
         };
         (0..n).map(|_| [r(), r(), r()]).collect()
+    }
+
+    #[test]
+    fn float_reductions_keep_a_cancelled_term() {
+        let mut r = vec![[0.0, 0.0, 0.0]; 64];
+        r[0] = [1e16, 1e16, 1e16];
+        r[1] = [1.0, 1.0, 1.0];
+        r[2] = [1.0, 1.0, 1.0];
+        r[3] = [-1e16, -1e16, -1e16];
+        let w = vec![1.0; 64];
+        let c = centroid(&r, &w, Sum::Float);
+        assert_eq!(c, [2.0, 2.0, 2.0]);
+        let flat: Vec<f64> = r.iter().map(|p| p[0]).cycle().take(192).collect();
+        assert_eq!(mean(&flat, Sum::Float) * 192.0, 6.0);
+        let h = covariance(&r, &vec![[1.0, 0.0, 0.0]; 64], &w, Sum::Float);
+        assert_eq!(h[(0, 0)], 2.0);
+    }
+
+    #[test]
+    fn pair_distances_fill_both_triangles() {
+        let r = cloud(33, 4);
+        let d = pair_distances(&r);
+        let n = r.len();
+        for i in 0..n {
+            assert_eq!(d[i * n + i], 0.0);
+            for j in 0..n {
+                assert_eq!(d[i * n + j].to_bits(), d[j * n + i].to_bits());
+                let (x, y, z) = (r[i][0] - r[j][0], r[i][1] - r[j][1], r[i][2] - r[j][2]);
+                let want = (x * x + y * y + z * z).sqrt();
+                assert!((d[i * n + j] - want).abs() <= 1e-12 * want.max(1.0));
+            }
+        }
     }
 
     #[test]

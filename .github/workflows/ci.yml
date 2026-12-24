@@ -61,12 +61,25 @@ jobs:
   kernels:
     name: compiled kernels
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: readcon-ops
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: readcon-ops
+      - name: Check out rgsafemath beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.91.1
       - name: Rust tests
         run: cargo test --manifest-path core/Cargo.toml --features exact
       - name: Install with the extension
@@ -91,12 +104,25 @@ jobs:
             packages: openmpi-bin libopenmpi-dev
             cc: mpicc.openmpi
             launcher: mpiexec.openmpi --oversubscribe -n
+    defaults:
+      run:
+        working-directory: readcon-ops
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: readcon-ops
+      - name: Check out rgsafemath beside readcon-ops
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: OmniPotentRPC/rgsafemath
+          ref: develop
+          path: rgsafemath
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.91.1
       - name: Install one MPI implementation
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Install

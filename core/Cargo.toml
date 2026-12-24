@@ -2,7 +2,7 @@
 name = "readcon-ops-core"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.91.1"
 description = "Compiled kernels for readcon-ops: min-image displacement, Kabsch alignment, RMSD and distance matrices"
 license = "BSD-3-Clause"
 repository = "https://github.com/lode-org/readcon-ops"
@@ -19,6 +19,7 @@ python = ["dep:pyo3", "dep:numpy"]
 
 [dependencies]
 rayon = "1.10"
+rgsafemath-core = { path = "../../rgsafemath/crates/rgsafemath-core", version = "0.10.1" }
 nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 pyo3 = { version = "0.28", optional = true }
 numpy = { version = "0.28", optional = true }
