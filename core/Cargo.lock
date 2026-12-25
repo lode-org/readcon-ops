@@ -84,7 +84,7 @@ checksum = "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78"
 
 [[package]]
 name = "linkcell"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "cc",
  "minimage",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "minimage"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "rgsafemath-core",
 ]
@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "rgsafemath-core"
-version = "0.12.0"
+version = "0.13.0"
 
 [[package]]
 name = "rustc-hash"

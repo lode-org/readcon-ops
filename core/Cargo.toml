@@ -19,7 +19,7 @@ python = ["dep:pyo3", "dep:numpy"]
 
 [dependencies]
 rayon = "1.10"
-rgsafemath-core = { path = "../../rgsafemath/crates/rgsafemath-core", version = "0.12.0" }
+rgsafemath-core = { path = "../../rgsafemath/crates/rgsafemath-core", version = "0.13.0" }
 linkcell = { path = "../../linkcell", version = "0.9.0", default-features = false, features = ["rgsafemath"] }
 minimage = { path = "../../minimage", version = "0.3.6", default-features = false, features = ["rgsafemath"] }
 nalgebra = { version = "0.33", default-features = false, features = ["std"] }
