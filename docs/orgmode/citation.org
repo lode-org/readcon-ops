@@ -1,8 +1,6 @@
 #+TITLE: Citation
 #+OPTIONS: toc:nil num:nil ^:nil
 
-* Citation
-
 Cite the software with the author record in ~CITATION.cff~: Rohit Goswami, ORCID [[https://orcid.org/0000-0002-2393-8056][0000-0002-2393-8056]].
 
 Papers, Rohit Goswami first:
