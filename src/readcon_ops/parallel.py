@@ -106,7 +106,9 @@ def rmsd_matrix(frames, masses=None, align: bool = True, exact: bool = False, co
     rows = row_block(m, size, rank)
     i0, i1 = rows.start, rows.stop
     if kernels.HAVE_CORE:
-        vals = np.asarray(kernels._core.rmsd_upper(stack, w, i0, i1, align, exact), dtype=np.float64)
+        vals = np.asarray(
+            kernels._core.rmsd_upper(stack, w, i0, i1, align, exact), dtype=np.float64
+        )
     else:
         vals = np.array(
             [
