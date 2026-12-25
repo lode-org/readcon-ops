@@ -495,6 +495,22 @@ mod tests {
     }
 
     #[test]
+    fn short_mean_keeps_low_bits_at_twelve_and_twenty_four() {
+        for (n, want) in [
+            (12, 0.166_666_666_666_742_49),
+            (24, 0.083_333_333_333_371_24),
+        ] {
+            let mut x = vec![0.0; n];
+            x[0] = 1.0;
+            x[1] = 1.0 + f64::EPSILON;
+            x[2] = 2f64.powi(-40);
+            x[3] = 2f64.powi(-59);
+            let got = mean(&x, Sum::Float);
+            assert_eq!(got, want, "n={n}: {got:e}");
+        }
+    }
+
+    #[test]
     fn short_mean_keeps_a_cancelled_term() {
         for n in 3..120 {
             let mut x = vec![0.0; n];
