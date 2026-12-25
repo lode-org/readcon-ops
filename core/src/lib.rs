@@ -76,13 +76,7 @@ pub fn centroid(r: &[Row], w: &[f64], mode: Sum) -> Row {
         return match mode {
             Sum::Float => frameops::frame_centroid(r, w),
             #[cfg(feature = "exact")]
-            Sum::Exact => {
-                if r.len() >= 16 {
-                    rgsafemath_core::s2frame::repro_weighted_rows(r, w)
-                } else {
-                    frameops::frame_exact_centroid(r, w)
-                }
-            }
+            Sum::Exact => frameops::frame_exact_centroid(r, w),
         };
     }
     centroid_fallback(r, w, mode)
@@ -115,10 +109,7 @@ pub fn rmsd(a: &[Row], b: &[Row], mode: Sum) -> f64 {
     }
     if n == b.len() {
         return match mode {
-            Sum::Float if n < 16 => {
-                (rgsafemath_core::shortframe::short_sqdist(a, b) / n as f64).sqrt()
-            }
-            Sum::Float => rgsafemath_core::s4geom::rmsd3(a, b),
+            Sum::Float => frameops::frame_rmsd(a, b),
             #[cfg(feature = "exact")]
             Sum::Exact => (frameops::frame_exact_sqdist(a, b) / (n as i64) as f64).sqrt(),
         };
@@ -178,18 +169,12 @@ fn kinetic_fallback(m: &[f64], v: &[Row], mode: Sum) -> f64 {
 pub fn kinetic_energy(m: &[f64], v: &[Row], mode: Sum) -> f64 {
     if m.len() == v.len() && !m.is_empty() {
         return match mode {
-            Sum::Float if m.len() >= 256 => kinetic_long(m, v),
             Sum::Float => frameops::frame_kinetic(m, v),
             #[cfg(feature = "exact")]
             Sum::Exact => frameops::frame_exact_kinetic(m, v),
         };
     }
     kinetic_fallback(m, v, mode)
-}
-
-#[inline(never)]
-fn kinetic_long(m: &[f64], v: &[Row]) -> f64 {
-    rgsafemath_core::s1frame::kinetic2(m, v)
 }
 
 /// Mean of `x` (for example a band average); NaN for an empty slice.
