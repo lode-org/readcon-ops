@@ -1,6 +1,6 @@
 [package]
 name = "readcon-ops-core"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.91.1"
 description = "Compiled kernels for readcon-ops: min-image displacement, Kabsch alignment, RMSD and distance matrices"

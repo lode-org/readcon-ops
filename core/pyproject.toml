@@ -1,6 +1,6 @@
 [project]
 name = "readcon-ops-core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Compiled kernels for readcon-ops"
 license = {text = "BSD-3-Clause"}
 requires-python = ">=3.11"
